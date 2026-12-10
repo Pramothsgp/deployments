@@ -18,7 +18,7 @@ spec:
       containerConcurrency: 80
       timeoutSeconds: 300
       containers:
-        - image: asia-southeast1-docker.pkg.dev/pramoth-apps-2026/wildcard/admin:303cb3953ff3dc9980d1c2c50d9faecfa9a778b6
+        - image: asia-southeast1-docker.pkg.dev/pramoth-apps-2026/wildcard/admin:1629a6223f64b02d36d69ceeb64400887c959fab
           ports:
             - containerPort: 8080
           resources:
