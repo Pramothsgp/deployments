@@ -66,15 +66,54 @@ jobs:
         with:
           install_components: beta # domain mappings
       - name: Apply
+        env:
+          INVOKERS: ${{ secrets.SERVICE_INVOKERS }}
         run: |
           name=$(yq '.metadata.name' "$FILE")
           gcloud run services replace "$FILE" --region "$REGION" --quiet
+          # Who may call it, set every deploy (removed callers lose access): everyone when public,
+          # else the list the platform keeps in SERVICE_INVOKERS (a secret: it holds testers' emails).
           if [ "$(yq '.metadata.labels.public' "$FILE")" = "true" ]; then
-            gcloud run services add-iam-policy-binding "$name" --region "$REGION" \
-              --member=allUsers --role=roles/run.invoker --quiet > /dev/null
+            members='["allUsers"]'
+          else
+            key="${FILE#apps/}" && key="${key%.yaml}"
+            members=$(jq -c --arg k "$key" '.[$k] // []' <<< "${INVOKERS:-null}")
           fi
+          jq -n --argjson m "$members" \
+            '{bindings: (if ($m | length) > 0 then [{role: "roles/run.invoker", members: $m}] else [] end)}' \
+            > "$RUNNER_TEMP/policy.json"
+          gcloud run services set-iam-policy "$name" "$RUNNER_TEMP/policy.json" --region "$REGION" --quiet > /dev/null
+          # Count only: the log is public.
+          echo "$name: $(jq -r 'if .bindings == [] then "nobody can call it" elif .bindings[0].members == ["allUsers"] then "public" else "internal, \(.bindings[0].members | length) allowed callers" end' "$RUNNER_TEMP/policy.json")" >> "$GITHUB_STEP_SUMMARY"
           url=$(gcloud run services describe "$name" --region "$REGION" --format='value(status.url)')
           echo "$name: $url" >> "$GITHUB_STEP_SUMMARY"
+      # Python services (label pipeline: "true") also get a Cloud Run Job built from the same file: same image,
+      # env, secrets and identity, running `python -m app.pipeline`. Start it with
+      # `gcloud run jobs execute <name>-pipeline --region <region>`, or on a schedule with Cloud Scheduler.
+      - name: Pipeline job
+        run: |
+          [ "$(yq '.metadata.labels.pipeline' "$FILE")" = "true" ] || exit 0
+          # Nothing to run until CI has put the real image in.
+          yq -e '.spec.template.spec.containers[0].image | test("cloudrun/container/hello") | not' "$FILE" > /dev/null || exit 0
+          yq '{
+            "apiVersion": "run.googleapis.com/v1",
+            "kind": "Job",
+            "metadata": {"name": .metadata.name + "-pipeline", "labels": .metadata.labels},
+            "spec": {"template": {"spec": {"template": {"spec": {
+              "serviceAccountName": .spec.template.spec.serviceAccountName,
+              "maxRetries": 0,
+              "timeoutSeconds": 3600,
+              "containers": [{
+                "image": .spec.template.spec.containers[0].image,
+                "command": [".venv/bin/python"],
+                "args": ["-m", "app.pipeline"],
+                "env": .spec.template.spec.containers[0].env,
+                "resources": .spec.template.spec.containers[0].resources
+              }]
+            }}}}}
+          }' "$FILE" > "$RUNNER_TEMP/job.yaml"
+          gcloud run jobs replace "$RUNNER_TEMP/job.yaml" --region "$REGION" --quiet
+          echo "$(yq '.metadata.name' "$RUNNER_TEMP/job.yaml"): pipeline job updated" >> "$GITHUB_STEP_SUMMARY"
       # The public URL is BETTER_AUTH_URL (auth needs it to match). A custom host gets a domain mapping
       # once; needs the deployer as a Search Console owner of the domain and a CNAME to ghs.googlehosted.com.
       - name: Domain mapping
@@ -82,6 +121,8 @@ jobs:
           name=$(yq '.metadata.name' "$FILE")
           host=$(yq '.spec.template.spec.containers[0].env[] | select(.name == "BETTER_AUTH_URL") | .value' "$FILE" | sed -E 's#^https://##; s#/.*$##')
           case "$host" in ""|*.run.app) exit 0 ;; esac
+          # Internal services get no domain.
+          [ "$(yq '.metadata.labels.public' "$FILE")" = "true" ] || exit 0
           if gcloud beta run domain-mappings describe --domain "$host" --region "$REGION" > /dev/null 2>&1; then
             echo "$host: mapped" >> "$GITHUB_STEP_SUMMARY"
           else
