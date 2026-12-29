@@ -9,6 +9,7 @@ metadata:
     public: "false"
     # The deploy workflow also creates Cloud Run Job <name>-pipeline from this file (python -m app.pipeline).
     pipeline: "true"
+    platform-access: "3789bd9d4d42"
 spec:
   template:
     metadata:
@@ -52,3 +53,21 @@ spec:
                 secretKeyRef:
                   name: google-client-secret
                   key: latest
+            - name: STORAGE_PROVIDER
+              value: r2
+            - name: STORAGE_BUCKET
+              value: handnotes-prod
+            - name: R2_ACCOUNT_ID
+              value: d89ebef842d2f5b9837a06f63b1af3c8
+            - name: STORAGE_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  key: latest
+                  name: handnotes-prod-storage-access-key-id
+            - name: STORAGE_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: latest
+                  name: handnotes-prod-storage-secret-access-key
+            - name: INTERNAL_APP
+              value: handnotes

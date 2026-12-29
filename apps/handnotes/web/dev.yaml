@@ -50,3 +50,21 @@ spec:
                 secretKeyRef:
                   name: google-client-secret
                   key: latest
+            - name: STORAGE_PROVIDER
+              value: r2
+            - name: STORAGE_BUCKET
+              value: handnotes-dev
+            - name: R2_ACCOUNT_ID
+              value: d89ebef842d2f5b9837a06f63b1af3c8
+            - name: STORAGE_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  key: latest
+                  name: handnotes-dev-storage-access-key-id
+            - name: STORAGE_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: latest
+                  name: handnotes-dev-storage-secret-access-key
+            - name: INTERNAL_HANDNOTES_API_URL
+              value: https://handnotes-api-dev-682886521292.asia-southeast1.run.app
