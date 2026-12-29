@@ -1,0 +1,54 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: handnotes-api-prod
+  labels:
+    app: handnotes
+    service: api
+    env: prod
+    public: "false"
+    # The deploy workflow also creates Cloud Run Job <name>-pipeline from this file (python -m app.pipeline).
+    pipeline: "true"
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "3"
+    spec:
+      serviceAccountName: run-handnotes@pramoth-apps-2026.iam.gserviceaccount.com
+      containerConcurrency: 80
+      timeoutSeconds: 300
+      containers:
+        - image: us-docker.pkg.dev/cloudrun/container/hello
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          env:
+            - name: BETTER_AUTH_URL
+              value: https://api.handnotes.pramothsgp.me
+            - name: ADMIN_EMAILS
+              value: "pramothsgp@gmail.com"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: handnotes-prod-database-url
+                  key: latest
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: handnotes-prod-auth-secret
+                  key: latest
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: google-client-id
+                  key: latest
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: google-client-secret
+                  key: latest
